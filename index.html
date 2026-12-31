@@ -3278,43 +3278,86 @@
                     showToast('تم حفظ إعدادات المزامنة', 'success');
                 };
                 document.getElementById('btn-cloud-export').onclick = async () => {
-                    if (isOfflineMode) { showToast('أنت في وضع أوفلاين (محلي) — بدّل إلى أونلاين للمزامنة', 'warning'); return; }
+                    const msg = document.getElementById('sync-status-msg');
+                    if (isOfflineMode) {
+                        msg.className = 'p-2.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 font-bold text-[11px]';
+                        msg.textContent = 'أنت في وضع أوفلاين (محلي) — اضغط على زر «التبديل إلى وضع أونلاين» أولاً.';
+                        showToast('بدّل إلى وضع أونلاين للمزامنة', 'warning');
+                        return;
+                    }
                     const url = document.getElementById('sync-api-url').value.trim();
                     const key = document.getElementById('sync-api-key').value.trim();
-                    const msg = document.getElementById('sync-status-msg');
-                    if (!url) { showToast('أدخل رابط Google Apps Script أولاً', 'warning'); return; }
+                    if (!url) {
+                        msg.className = 'p-2.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 font-bold text-[11px]';
+                        msg.textContent = 'يرجى إدخال رابط Google Apps Script Web App وحفظه أولاً.';
+                        showToast('أدخل رابط Google Apps Script أولاً', 'warning');
+                        return;
+                    }
                     msg.className = 'p-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 font-bold text-[11px]';
                     msg.textContent = 'جاري الرفع للسحابة...';
                     try {
-                        await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'sync', key, employees, announcements, intelRecords }) });
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ action: 'sync', key, employees, announcements, intelRecords })
+                        });
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
                         msg.className = 'p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 font-bold text-[11px]';
-                        msg.textContent = 'تم الرفع للسحابة بنجاح ✓';
-                        addAuditLog('مزامنة سحابية', 'رفع البيانات للسحابة');
-                    } catch (_) {
+                        msg.textContent = `تم الرفع للسحابة بنجاح (${employees.length} سجل) ✓`;
+                        addAuditLog('مزامنة سحابية', `رفع ${employees.length} سجل للسحابة`);
+                        showToast('تم الرفع للسحابة بنجاح', 'success');
+                    } catch (err) {
                         msg.className = 'p-2.5 rounded-xl border border-red-200 bg-red-50 text-red-800 font-bold text-[11px]';
-                        msg.textContent = 'تعذر الاتصال بالسحابة — تحقق من الرابط أو الإنترنت';
+                        msg.textContent = `تعذر الرفع للسحابة (${err.message || 'تحقق من الرابط أو الإنترنت أو صلاحيات السكربت'}).`;
+                        showToast('تعذر الرفع للسحابة', 'error');
                     }
                 };
                 document.getElementById('btn-cloud-import').onclick = async () => {
-                    if (isOfflineMode) { showToast('أنت في وضع أوفلاين (محلي) — بدّل إلى أونلاين للمزامنة', 'warning'); return; }
+                    const msg = document.getElementById('sync-status-msg');
+                    if (isOfflineMode) {
+                        msg.className = 'p-2.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 font-bold text-[11px]';
+                        msg.textContent = 'أنت في وضع أوفلاين (محلي) — اضغط على زر «التبديل إلى وضع أونلاين» أولاً.';
+                        showToast('بدّل إلى وضع أونلاين للمزامنة', 'warning');
+                        return;
+                    }
                     const url = document.getElementById('sync-api-url').value.trim();
                     const key = document.getElementById('sync-api-key').value.trim();
-                    const msg = document.getElementById('sync-status-msg');
-                    if (!url) { showToast('أدخل رابط Google Apps Script أولاً', 'warning'); return; }
+                    if (!url) {
+                        msg.className = 'p-2.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 font-bold text-[11px]';
+                        msg.textContent = 'يرجى إدخال رابط Google Apps Script Web App وحفظه أولاً.';
+                        showToast('أدخل رابط Google Apps Script أولاً', 'warning');
+                        return;
+                    }
                     msg.className = 'p-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 font-bold text-[11px]';
                     msg.textContent = 'جاري الجلب من السحابة...';
                     try {
-                        const res = await fetch(`${url}?action=get&key=${encodeURIComponent(key)}`);
+                        const sep = url.includes('?') ? '&' : '?';
+                        const res = await fetch(`${url}${sep}action=get&key=${encodeURIComponent(key)}`);
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
                         const data = await res.json();
                         if (Array.isArray(data.employees)) {
                             employees = data.employees;
+                            if (Array.isArray(data.announcements)) {
+                                announcements = data.announcements;
+                                try { localStorage.setItem(ANN_KEY, JSON.stringify(announcements)); } catch (_) {}
+                            }
+                            if (data.intelRecords && typeof data.intelRecords === 'object') {
+                                intelRecords = data.intelRecords;
+                                saveIntelData();
+                            }
                             saveEmployees();
                             msg.className = 'p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 font-bold text-[11px]';
-                            msg.textContent = `تم جلب ${employees.length} سجل من السحابة ✓`;
+                            msg.textContent = `تم جلب ${employees.length} سجل من السحابة بنجاح ✓`;
+                            addAuditLog('مزامنة سحابية', `جلب ${employees.length} سجل من السحابة`);
+                            showToast(`تم جلب ${employees.length} سجل من السحابة`, 'success');
+                        } else {
+                            msg.className = 'p-2.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 font-bold text-[11px]';
+                            msg.textContent = 'وصل رد من السحابة لكنه لا يحتوي على مصفوفة employees (تأكد من كود Google Apps Script أو كلمة سر المزامنة).';
                         }
-                    } catch (_) {
+                    } catch (err) {
                         msg.className = 'p-2.5 rounded-xl border border-red-200 bg-red-50 text-red-800 font-bold text-[11px]';
-                        msg.textContent = 'تعذر الجلب من السحابة';
+                        msg.textContent = `تعذر الجلب من السحابة (${err.message || 'تحقق من الرابط أو الإنترنت'}).`;
+                        showToast('تعذر الجلب من السحابة', 'error');
                     }
                 };
                 document.getElementById('btn-print-logs').onclick = () => {
